@@ -434,12 +434,10 @@ function renderActionRow(actionRow) {
 function renderActionComponent(component) {
 	if (component.type === 'button' || component.type === 2) {
 		return renderButton(component);
-	} else if (
-		component.type === 'select' ||
-		component.type === 'string_select' ||
-		component.type === 3
-	) {
-		return renderSelect(component);
+	} else if (component.type === 25) {
+		return <ActionOverflowPreview menu={component} />;
+	} else if ([3, 5, 6, 7, 8, 'select', 'string_select'].includes(component.type)) {
+		return <ActionSelectPreview select={component} />;
 	}
 	return null;
 }
@@ -481,30 +479,114 @@ function renderButton(button) {
 
 	return (
 		<button style={buttonStyle} disabled={button.disabled}>
-			{button.label || 'Button'}
+			{button.label || 'ボタン'}
 		</button>
 	);
 }
 
-function renderSelect(select) {
+function ActionSelectPreview({ select }) {
+	const detailsRef = useRef(null);
+	const [isOpen, setIsOpen] = useState(false);
+	const options = select.type === 3 ? (select.options || []) : getSampleSelectOptions(select.type);
+	const [selectedOptions, setSelectedOptions] = useState(() => (select.options || []).filter((option) => option.default).map((option) => option.value));
+	const selectNames = { 3: '項目を選択', 5: 'ユーザーを選択', 6: 'ロールを選択', 7: 'ユーザーまたはロールを選択', 8: 'チャンネルを選択' };
+	const optionName = (option) => option.label || option.value;
+	const selectedLabels = selectedOptions.map((value) => options.find((option) => option.value === value)).filter(Boolean).map(optionName);
+	const displayedValue = selectedLabels.length ? selectedLabels.join(', ') : (select.placeholder || selectNames[select.type] || '項目を選択');
+	useEffect(() => {
+		if (!isOpen) return undefined;
+		const closeOnOutsideClick = (event) => {
+			if (!detailsRef.current?.contains(event.target)) {
+				detailsRef.current.open = false;
+				setIsOpen(false);
+			}
+		};
+		document.addEventListener('pointerdown', closeOnOutsideClick);
+		return () => document.removeEventListener('pointerdown', closeOnOutsideClick);
+	}, [isOpen]);
+	const chooseOption = (option) => {
+		if (select.disabled) return;
+		const isSelected = selectedOptions.includes(option.value);
+		if ((select.max_values || 1) > 1) {
+			if (isSelected) {
+				if (selectedOptions.length > (select.min_values ?? 1)) setSelectedOptions(selectedOptions.filter((value) => value !== option.value));
+			} else if (selectedOptions.length < (select.max_values || 1)) {
+				setSelectedOptions([...selectedOptions, option.value]);
+			}
+			return;
+		}
+		setSelectedOptions([option.value]);
+		detailsRef.current.open = false;
+		setIsOpen(false);
+	};
+	const style = {
+		position: 'relative',
+		zIndex: 1,
+		backgroundColor: '#202225',
+		border: '1px solid #4f545c',
+		borderRadius: '3px',
+		padding: '8px 12px',
+		minWidth: '220px',
+		color: '#dcddde',
+		fontSize: '14px',
+	};
 	return (
-		<div
-			style={{
-				backgroundColor: '#202225',
-				border: '1px solid #4f545c',
-				borderRadius: '3px',
-				padding: '8px 12px',
-				minWidth: '200px',
-				color: '#dcddde',
-				fontSize: '14px',
-				display: 'flex',
-				justifyContent: 'space-between',
-				alignItems: 'center',
-			}}
-		>
-			<span>{select.placeholder || 'Select an option'}</span>
-			<span>▼</span>
-		</div>
+		<details ref={detailsRef} style={{ ...style, opacity: select.disabled ? 0.55 : 1 }} onToggle={(event) => setIsOpen(event.currentTarget.open)}>
+			<summary style={{ cursor: select.disabled ? 'not-allowed' : 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+				<span>{displayedValue}</span><span>▼</span>
+			</summary>
+			<div style={{ position: 'absolute', zIndex: 20, top: 'calc(100% + 4px)', left: 0, right: 0, maxHeight: '240px', overflowY: 'auto', boxSizing: 'border-box', backgroundColor: '#18191c', border: '1px solid #111214', borderRadius: '4px', padding: '5px', boxShadow: '0 4px 12px #0008' }}>
+				{options.length > 0 ? options.map((option, index) => (
+					<button type="button" key={option.value || index} onClick={() => chooseOption(option)} disabled={select.disabled} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '6px 4px', border: 0, borderRadius: '3px', background: selectedOptions.includes(option.value) ? '#35373c' : 'transparent', cursor: 'pointer', color: '#fff' }}>
+						<div>{optionName(option)}</div>
+						{option.description && <div style={{ color: '#b9bbbe', fontSize: '12px' }}>{option.description}</div>}
+					</button>
+				)) : <div style={{ color: '#b9bbbe', fontSize: '12px', padding: '5px 2px' }}>選択肢がありません</div>}
+			</div>
+		</details>
+	);
+}
+
+function getSampleSelectOptions(type) {
+	const sampleOptions = {
+		5: ['ユーザー 1', 'ユーザー 2', 'ユーザー 3'],
+		6: ['ロール 1', 'ロール 2', 'ロール 3'],
+		7: ['ユーザー 1', 'ロール 1', 'ユーザー 2'],
+		8: ['チャンネル 1', 'チャンネル 2', 'チャンネル 3'],
+	};
+	return (sampleOptions[type] || ['候補 1', '候補 2', '候補 3']).map((label, index) => ({ label, value: `${type}_${index}` }));
+}
+
+function ActionOverflowPreview({ menu }) {
+	const detailsRef = useRef(null);
+	const [isOpen, setIsOpen] = useState(false);
+	useEffect(() => {
+		if (!isOpen) return undefined;
+		const closeOnOutsideClick = (event) => {
+			if (!detailsRef.current?.contains(event.target)) {
+				detailsRef.current.open = false;
+				setIsOpen(false);
+			}
+		};
+		document.addEventListener('pointerdown', closeOnOutsideClick);
+		return () => document.removeEventListener('pointerdown', closeOnOutsideClick);
+	}, [isOpen]);
+	return (
+		<details ref={detailsRef} style={{ position: 'relative', zIndex: isOpen ? 10 : 1, minWidth: '44px' }} onToggle={(event) => setIsOpen(event.currentTarget.open)}>
+			<summary aria-label="メニューを開く" style={{ listStyle: 'none', cursor: 'pointer', width: '44px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '3px', backgroundColor: '#4e5058', color: '#fff', fontSize: '20px' }}>⋯</summary>
+			<div style={{ position: 'absolute', zIndex: 2, top: '36px', left: 0, minWidth: '190px', padding: '5px', backgroundColor: '#18191c', border: '1px solid #111214', borderRadius: '4px', boxShadow: '0 4px 12px #0008' }}>
+				{(menu.groups || []).map((group, groupIndex) => (
+					<div key={groupIndex} style={{ padding: '3px 0', borderBottom: groupIndex < menu.groups.length - 1 ? '1px solid #3f4147' : undefined }}>
+						{group.label && <div style={{ padding: '5px 8px', color: '#949ba4', fontSize: '11px', fontWeight: 700 }}>{group.label}</div>}
+						{(group.components || []).map((item, itemIndex) => (
+							<div key={itemIndex} style={{ padding: '7px 8px', borderRadius: '3px', color: item.style === 2 ? '#f23f43' : '#dbdee1', opacity: item.disabled ? 0.5 : 1, fontSize: '14px' }}>
+								{item.label || `項目 ${itemIndex + 1}`}{item.description && <div style={{ color: '#949ba4', fontSize: '12px' }}>{item.description}</div>}{item.style === 3 && <span style={{ color: '#949ba4', marginLeft: '6px' }}>↗</span>}
+							</div>
+						))}
+					</div>
+				))}
+			</div>
+		</details>
 	);
 }
 

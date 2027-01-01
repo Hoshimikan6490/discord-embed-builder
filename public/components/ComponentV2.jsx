@@ -1,5 +1,10 @@
 import { useState } from 'react';
 
+const countNestedComponents = (component) => 1 +
+	(component.components || []).reduce((total, child) => total + countNestedComponents(child), 0) +
+	(component.groups || []).reduce((total, group) => total + group.components.reduce((sum, child) => sum + countNestedComponents(child), 0), 0);
+const countV2Components = (containers) => containers.reduce((total, container) => total + 1 + (container.components || []).reduce((sum, component) => sum + countNestedComponents(component), 0), 0);
+
 /**
  * Component v2 - Advanced Builder with Components (IS_COMPONENTS_V2=true)
  * Provides an advanced interface for creating Discord message components v2
@@ -15,7 +20,7 @@ export default function ComponentV2({ v2Data, setV2Data }) {
 	const addContainer = () => {
 		setV2Data((prev) => ({
 			...prev,
-			containers: [
+			containers: countV2Components(prev.containers || []) >= 40 ? prev.containers : [
 				...(prev.containers || []),
 				{
 					components: [],
@@ -49,6 +54,7 @@ export default function ComponentV2({ v2Data, setV2Data }) {
 
 	const addComponentToContainer = (containerIndex, componentType) => {
 		setV2Data((prev) => {
+			if (countV2Components(prev.containers || []) >= 40) return prev;
 			const newContainers = [...prev.containers];
 			const container = { ...newContainers[containerIndex] };
 
@@ -128,6 +134,108 @@ export default function ComponentV2({ v2Data, setV2Data }) {
 			return { ...prev, containers: newContainers };
 		});
 	};
+
+	const updateActionRowButton = (containerIndex, componentIndex, buttonIndex, field, value) => {
+		setV2Data((prev) => {
+			const containers = [...prev.containers];
+			const container = { ...containers[containerIndex] };
+			const components = [...container.components];
+			const row = { ...components[componentIndex] };
+			const buttons = [...(row.components || [])];
+			const updatedButton = { ...buttons[buttonIndex], [field]: value };
+			if (field === 'style') {
+				if (value === 5) delete updatedButton.custom_id;
+				else delete updatedButton.url;
+			}
+			buttons[buttonIndex] = updatedButton;
+			row.components = buttons;
+			components[componentIndex] = row;
+			container.components = components;
+			containers[containerIndex] = container;
+			return { ...prev, containers };
+		});
+	};
+
+	const addActionRowChild = (containerIndex, componentIndex, childType) => {
+		setV2Data((prev) => {
+			if (countV2Components(prev.containers || []) + (childType === 25 ? 2 : 1) > 40) return prev;
+			const containers = [...prev.containers];
+			const container = { ...containers[containerIndex] };
+			const components = [...container.components];
+			const row = { ...components[componentIndex] };
+			const children = row.components || [];
+			const isSelect = childType >= 3 && childType <= 8;
+			if ((isSelect && children.length > 0) || (!isSelect && children.some((child) => child.type >= 3 && child.type <= 8)) || children.length >= 5) return prev;
+			const defaults = {
+				2: { type: 2, style: 1, label: 'ボタン', custom_id: `button_${Date.now()}`, disabled: false },
+				25: { type: 25, groups: [{ components: [{ type: 26, label: '項目 1', custom_id: `action_${Date.now()}`, style: 1 }] }] },
+			};
+			const selectNames = { 3: '文字列を選択', 5: 'ユーザーを選択', 6: 'ロールを選択', 7: 'ユーザーまたはロールを選択', 8: 'チャンネルを選択' };
+			const child = defaults[childType] || { type: childType, custom_id: `select_${Date.now()}`, placeholder: selectNames[childType], min_values: 1, max_values: 1, ...(childType === 3 ? { options: [{ label: '項目 1', value: 'option_1' }] } : {}) };
+			row.components = [...children, child];
+			components[componentIndex] = row;
+			container.components = components;
+			containers[containerIndex] = container;
+			return { ...prev, containers };
+		});
+	};
+
+	const addActionRowButton = (containerIndex, componentIndex) => addActionRowChild(containerIndex, componentIndex, 2);
+
+	const removeActionRowButton = (containerIndex, componentIndex, buttonIndex) => {
+		setV2Data((prev) => {
+			const containers = [...prev.containers];
+			const container = { ...containers[containerIndex] };
+			const components = [...container.components];
+			const row = { ...components[componentIndex] };
+			row.components = row.components.filter((_, i) => i !== buttonIndex);
+			components[componentIndex] = row;
+			container.components = components;
+			containers[containerIndex] = container;
+			return { ...prev, containers };
+		});
+	};
+
+	const updateActionRowChild = (containerIndex, componentIndex, childIndex, updateChild, addedComponents = 0) => {
+		setV2Data((prev) => {
+			if (countV2Components(prev.containers || []) + addedComponents > 40) return prev;
+			const containers = [...prev.containers];
+			const container = { ...containers[containerIndex] };
+			const rows = [...container.components];
+			const row = { ...rows[componentIndex], components: [...rows[componentIndex].components] };
+			row.components[childIndex] = updateChild(row.components[childIndex]);
+			rows[componentIndex] = row;
+			container.components = rows;
+			containers[containerIndex] = container;
+			return { ...prev, containers };
+		});
+	};
+
+	const addStringOption = (containerIndex, componentIndex, childIndex) => updateActionRowChild(containerIndex, componentIndex, childIndex, (child) => (child.options || []).length >= 25 ? child : { ...child, options: [...(child.options || []), { label: `項目 ${(child.options || []).length + 1}`, value: `option_${(child.options || []).length + 1}` }] });
+	const removeStringOption = (containerIndex, componentIndex, childIndex, optionIndex) => updateActionRowChild(containerIndex, componentIndex, childIndex, (child) => (child.options || []).length <= 1 ? child : { ...child, options: child.options.filter((_, i) => i !== optionIndex) });
+	const updateStringOption = (containerIndex, componentIndex, childIndex, optionIndex, field, value) => updateActionRowChild(containerIndex, componentIndex, childIndex, (child) => ({ ...child, options: child.options.map((option, i) => i === optionIndex ? { ...option, [field]: value } : option) }));
+	const addOverflowItem = (containerIndex, componentIndex, childIndex) => updateActionRowChild(containerIndex, componentIndex, childIndex, (child) => {
+		const count = (child.groups || []).reduce((sum, group) => sum + group.components.length, 0);
+		if (count >= 8) return child;
+		const groups = child.groups?.length ? [...child.groups] : [{ components: [] }];
+		const groupIndex = groups.length - 1;
+		if (groups[groupIndex].components.length >= 8) return child;
+		groups[groupIndex] = { ...groups[groupIndex], components: [...groups[groupIndex].components, { type: 26, label: `項目 ${count + 1}`, custom_id: `action_${Date.now()}`, style: 1 }] };
+		return { ...child, groups };
+	}, 1);
+	const removeOverflowItem = (containerIndex, componentIndex, childIndex, groupIndex, itemIndex) => updateActionRowChild(containerIndex, componentIndex, childIndex, (child) => (child.groups || []).reduce((sum, group) => sum + group.components.length, 0) <= 1 ? child : { ...child, groups: child.groups.map((group, i) => i === groupIndex ? { ...group, components: group.components.filter((_, j) => j !== itemIndex) } : group).filter((group) => group.components.length > 0) });
+	const updateOverflowItem = (containerIndex, componentIndex, childIndex, groupIndex, itemIndex, field, value) => updateActionRowChild(containerIndex, componentIndex, childIndex, (child) => ({ ...child, groups: child.groups.map((group, i) => i === groupIndex ? { ...group, components: group.components.map((item, j) => {
+		if (j !== itemIndex) return item;
+		const updated = { ...item, [field]: value };
+		if (field === 'style') {
+			if (value === 3) delete updated.custom_id;
+			else delete updated.url;
+		}
+		return updated;
+	}) } : group) }));
+	const addOverflowGroup = (containerIndex, componentIndex, childIndex) => updateActionRowChild(containerIndex, componentIndex, childIndex, (child) => (child.groups || []).length >= 8 || child.groups.reduce((sum, group) => sum + group.components.length, 0) >= 8 ? child : { ...child, groups: [...(child.groups || []), { components: [{ type: 26, label: `項目 ${child.groups.reduce((sum, group) => sum + group.components.length, 0) + 1}`, custom_id: `action_${Date.now()}`, style: 1 }] }] }, 1);
+	const removeOverflowGroup = (containerIndex, componentIndex, childIndex, groupIndex) => updateActionRowChild(containerIndex, componentIndex, childIndex, (child) => child.groups.length <= 1 ? child : { ...child, groups: child.groups.filter((_, i) => i !== groupIndex) });
+	const updateOverflowGroupLabel = (containerIndex, componentIndex, childIndex, groupIndex, value) => updateActionRowChild(containerIndex, componentIndex, childIndex, (child) => ({ ...child, groups: child.groups.map((group, i) => i === groupIndex ? { ...group, label: value || undefined } : group) }));
 
 	const reorderComponents = (containerIndex, fromIndex, toIndex) => {
 		setV2Data((prev) => {
@@ -248,7 +356,7 @@ export default function ComponentV2({ v2Data, setV2Data }) {
 			component.options = [
 				...(component.options || []),
 				{
-					label: `Option ${(component.options?.length || 0) + 1}`,
+					label: `項目 ${(component.options?.length || 0) + 1}`,
 					value: `option${(component.options?.length || 0) + 1}`,
 					description: '',
 				},
@@ -441,7 +549,7 @@ export default function ComponentV2({ v2Data, setV2Data }) {
 			separator: 'SeparatorComponents',
 			text_display: 'TextDisplayComponents',
 			file: 'FileComponents',
-			action_row: 'ActionRowComponents',
+			action_row: 'アクション行',
 		};
 
 		return (
@@ -770,7 +878,7 @@ export default function ComponentV2({ v2Data, setV2Data }) {
 												</div>
 											</div>
 											<div className="mb2">
-												<label className="db fw6 mb1 white f6">Custom ID</label>
+												<label className="db fw6 mb1 white f6">カスタムID</label>
 												<input
 													type="text"
 													className="input-reset ba b--black-20 pa2 w-100 br2 f6"
@@ -811,6 +919,36 @@ export default function ComponentV2({ v2Data, setV2Data }) {
 							)}
 						</div>
 					</>
+				)}
+
+				{/* File Component */}
+				{component.type === 'action_row' && (
+					<div className="mb2">
+						<label className="db fw6 white f6 mb2">アクション行 ({component.components?.length || 0}/5)</label>
+						<div className="flex flex-wrap mb2" style={{ gap: '6px' }}>
+							{[[2, 'ボタン'], [25, 'オーバーフローメニュー'], [3, '文字列選択'], [5, 'ユーザー選択'], [6, 'ロール選択'], [7, 'ユーザー・ロール選択'], [8, 'チャンネル選択']].map(([type, label]) => {
+								const children = component.components || [];
+								const isSelect = type >= 3 && type <= 8;
+								const disabled = isSelect ? children.length > 0 : children.length >= 5 || children.some((child) => child.type >= 3 && child.type <= 8);
+								return <button key={type} className={`button-reset pa1 br2 bn f7 ${disabled ? 'bg-gray white o-50' : 'bg-blue white pointer'}`} disabled={disabled} onClick={() => addActionRowChild(containerIndex, componentIndex, type)}>+ {label}</button>;
+							})}
+						</div>
+						{(component.components || []).map((child, buttonIndex) => (
+							<div key={buttonIndex} className="ba b--black-10 pa2 mb2 br2">
+								<div className="flex items-center justify-between mb2"><span className="white-80 f7">{({ 2: 'ボタン', 25: 'オーバーフローメニュー', 3: '文字列選択', 5: 'ユーザー選択', 6: 'ロール選択', 7: 'ユーザー・ロール選択', 8: 'チャンネル選択' })[child.type]} {buttonIndex + 1}</span><button className="button-reset bg-red white pa1 br2 pointer bn f7" onClick={() => removeActionRowButton(containerIndex, componentIndex, buttonIndex)}>削除</button></div>
+								{child.type === 2 && <><label className="db fw6 mb1 white f7">ラベル (最大80文字)</label><input maxLength="80" className="input-reset ba b--black-20 pa2 w-100 br2 f6 mb2" value={child.label || ''} onChange={(e) => updateActionRowButton(containerIndex, componentIndex, buttonIndex, 'label', e.target.value)} /><label className="db fw6 mb1 white f7">スタイル</label><select className="input-reset ba b--black-20 pa2 w-100 br2 f6 mb2" value={child.style || 1} onChange={(e) => updateActionRowButton(containerIndex, componentIndex, buttonIndex, 'style', Number(e.target.value))}><option value="1">Primary</option><option value="2">Secondary</option><option value="3">Success</option><option value="4">Danger</option><option value="5">Link</option></select><label className="db fw6 mb1 white f7">{child.style === 5 ? 'URL（最大512文字）' : 'カスタムID (1〜100文字)'}</label><input required={child.style !== 5} minLength={child.style === 5 ? undefined : 1} maxLength={child.style === 5 ? 512 : 100} type={child.style === 5 ? 'url' : 'text'} className="input-reset ba b--black-20 pa2 w-100 br2 f6 mb2" value={child.style === 5 ? (child.url || '') : (child.custom_id || '')} onChange={(e) => updateActionRowButton(containerIndex, componentIndex, buttonIndex, child.style === 5 ? 'url' : 'custom_id', e.target.value)} /><label className="flex items-center white f7"><input type="checkbox" className="mr2" checked={child.disabled || false} onChange={(e) => updateActionRowButton(containerIndex, componentIndex, buttonIndex, 'disabled', e.target.checked)} />無効化</label></>}
+								{child.type >= 3 && child.type <= 8 && <>
+									<label className="db fw6 mb1 white f7">未選択時の案内文 (最大150文字)</label><input maxLength="150" className="input-reset ba b--black-20 pa2 w-100 br2 f6 mb2" value={child.placeholder || ''} onChange={(e) => updateActionRowButton(containerIndex, componentIndex, buttonIndex, 'placeholder', e.target.value)} />
+									<label className="db fw6 mb1 white f7">カスタムID (1〜100文字)</label><input required minLength="1" maxLength="100" className="input-reset ba b--black-20 pa2 w-100 br2 f6 mb2" value={child.custom_id || ''} onChange={(e) => updateActionRowButton(containerIndex, componentIndex, buttonIndex, 'custom_id', e.target.value)} />
+									<div className="flex" style={{ gap: '8px' }}><label className="db fw6 mb1 white f7 w-50">最小選択数<input type="number" min="1" max="25" className="input-reset ba b--black-20 pa2 w-100 br2 f6" value={child.min_values ?? 1} onChange={(e) => updateActionRowButton(containerIndex, componentIndex, buttonIndex, 'min_values', Math.max(1, Math.min(25, Number(e.target.value))))} /></label><label className="db fw6 mb1 white f7 w-50">最大選択数<input type="number" min={child.min_values ?? 1} max="25" className="input-reset ba b--black-20 pa2 w-100 br2 f6" value={child.max_values ?? 1} onChange={(e) => updateActionRowButton(containerIndex, componentIndex, buttonIndex, 'max_values', Math.max(child.min_values ?? 1, Math.min(25, Number(e.target.value))))} /></label></div>
+									<label className="flex items-center white f7 mt2"><input type="checkbox" className="mr2" checked={child.disabled || false} onChange={(e) => updateActionRowButton(containerIndex, componentIndex, buttonIndex, 'disabled', e.target.checked)} />無効化</label>
+									{child.type === 3 && <><div className="flex items-center justify-between mt2 mb1"><label className="db fw6 white f7">選択肢 ({child.options?.length || 0}/25)</label><button className="button-reset bg-blue white pa1 br2 pointer bn f7" disabled={(child.options?.length || 0) >= 25} onClick={() => addStringOption(containerIndex, componentIndex, buttonIndex)}>+ 選択肢を追加</button></div>{(child.options || []).map((option, optionIndex) => <div className="ba b--black-10 pa2 mb2 br2" key={optionIndex}><div className="flex items-center justify-between mb1"><span className="white-70 f7">選択肢 {optionIndex + 1}</span><button className="button-reset bg-red white pa1 br2 pointer bn f7" onClick={() => removeStringOption(containerIndex, componentIndex, buttonIndex, optionIndex)}>削除</button></div><input aria-label="選択肢の表示名" maxLength="100" placeholder="表示名 (最大100文字)" className="input-reset ba b--black-20 pa2 w-100 br2 f6 mb1" value={option.label} onChange={(e) => updateStringOption(containerIndex, componentIndex, buttonIndex, optionIndex, 'label', e.target.value)} /><input aria-label="選択肢の値" maxLength="100" placeholder="値 (最大100文字)" className="input-reset ba b--black-20 pa2 w-100 br2 f6" value={option.value} onChange={(e) => updateStringOption(containerIndex, componentIndex, buttonIndex, optionIndex, 'value', e.target.value)} /></div>)}</>}
+								</>}
+								{child.type === 25 && <div className="mb2"><div className="flex items-center justify-between"><span className="white-70 f7">グループ ({child.groups?.length || 0}/8)</span><button className="button-reset bg-blue white pa1 br2 pointer bn f7" disabled={(child.groups || []).length >= 8 || (child.groups || []).reduce((sum, group) => sum + group.components.length, 0) >= 8} onClick={() => addOverflowGroup(containerIndex, componentIndex, buttonIndex)}>+ グループを追加</button></div>{(child.groups || []).map((group, groupIndex) => <button key={groupIndex} disabled={(child.groups || []).length <= 1} className="button-reset bg-red white pa1 br2 pointer bn f7 mr1 mt1" onClick={() => removeOverflowGroup(containerIndex, componentIndex, buttonIndex, groupIndex)}>グループ {groupIndex + 1} を削除</button>)}</div>}
+								{child.type === 25 && <><div className="flex items-center justify-between mb2"><span className="white-70 f7">項目 ({child.groups?.reduce((sum, group) => sum + group.components.length, 0) || 0}/8)</span><button className="button-reset bg-blue white pa1 br2 pointer bn f7" disabled={(child.groups || []).reduce((sum, group) => sum + group.components.length, 0) >= 8} onClick={() => addOverflowItem(containerIndex, componentIndex, buttonIndex)}>+ メニュー項目を追加</button></div>{(child.groups || []).map((group, groupIndex) => <div className="ba b--black-10 pa2 mb2 br2" key={groupIndex}><span className="white-70 f7">グループ {groupIndex + 1}</span>{group.components.map((item, itemIndex) => <div className="ba b--black-10 pa2 mt2 br2" key={itemIndex}><div className="flex items-center justify-between mb1"><span className="white-70 f7">項目 {itemIndex + 1}</span><button disabled={(child.groups || []).reduce((sum, g) => sum + g.components.length, 0) <= 1} className="button-reset bg-red white pa1 br2 pointer bn f7" onClick={() => removeOverflowItem(containerIndex, componentIndex, buttonIndex, groupIndex, itemIndex)}>削除</button></div><input required maxLength="80" placeholder="ラベル (1〜80文字)" className="input-reset ba b--black-20 pa2 w-100 br2 f6 mb1" value={item.label} onChange={(e) => updateOverflowItem(containerIndex, componentIndex, buttonIndex, groupIndex, itemIndex, 'label', e.target.value)} /><select className="input-reset ba b--black-20 pa2 w-100 br2 f6 mb1" value={item.style || 1} onChange={(e) => updateOverflowItem(containerIndex, componentIndex, buttonIndex, groupIndex, itemIndex, 'style', Number(e.target.value))}><option value="1">Default</option><option value="2">Danger</option><option value="3">Link</option></select><input maxLength={item.style === 3 ? 512 : 100} placeholder={item.style === 3 ? 'URL（最大512文字）' : 'カスタムID (1〜100文字)'} className="input-reset ba b--black-20 pa2 w-100 br2 f6" value={item.style === 3 ? (item.url || '') : (item.custom_id || '')} onChange={(e) => updateOverflowItem(containerIndex, componentIndex, buttonIndex, groupIndex, itemIndex, item.style === 3 ? 'url' : 'custom_id', e.target.value)} /></div>)}</div>)}</>}
+							</div>
+						))}
+					</div>
 				)}
 
 				{/* File Component */}
