@@ -813,6 +813,26 @@ export default function ComponentV2({ v2Data, setV2Data }) {
 				)}
 
 				{/* Media Gallery Components */}
+				{component.type === 'text_display' && (
+					<div className="mb2">
+						<label className="db fw6 mb1 white f6">文字列</label>
+						<textarea
+							className="input-reset ba b--black-20 pa2 w-100 br2 f6"
+							value={component.content || ''}
+							onChange={(e) =>
+								updateComponent(
+									containerIndex,
+									componentIndex,
+									'content',
+									e.target.value,
+								)
+							}
+							rows="3"
+							placeholder="Text content"
+						/>
+					</div>
+				)}
+
 				{component.type === 'media_gallery' && (
 					<div className="mb2">
 						<div className="flex items-center justify-between mb2">
