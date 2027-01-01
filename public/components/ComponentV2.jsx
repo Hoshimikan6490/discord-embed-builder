@@ -82,7 +82,8 @@ export default function ComponentV2({ v2Data, setV2Data }) {
 				case 'file': // FileComponents
 					newComponent = {
 						type: 'file',
-						filename: 'file.txt',
+						file: { url: 'attachment://file.txt' },
+						spoiler: false,
 					};
 					break;
 				case 'action_row': // ActionRowComponents
@@ -812,7 +813,50 @@ export default function ComponentV2({ v2Data, setV2Data }) {
 					</>
 				)}
 
-				{/* Media Gallery Components */}
+				{/* File Component */}
+				{component.type === 'file' && (
+					<div className="mb2">
+						<label className="db fw6 mb1 white f6">添付ファイル名</label>
+						<div className="flex items-center ba b--black-20 br2 overflow-hidden">
+							<span className="pa2 f6 dark-gray bg-light-gray">
+								attachment://
+							</span>
+							<input
+								type="text"
+								className="input-reset bn pa2 w-100 f6"
+								value={(component.file?.url || '').replace(/^attachment:\/\//, '')}
+								onChange={(e) =>
+									updateComponent(containerIndex, componentIndex, 'file', {
+										url: `attachment://${e.target.value}`,
+									})
+								}
+								placeholder="file.txt"
+							/>
+						</div>
+						<label className="flex items-center mt2 white f7">
+							<input
+								type="checkbox"
+								className="mr2"
+								checked={component.spoiler || false}
+								onChange={(e) =>
+									updateComponent(
+										containerIndex,
+										componentIndex,
+										'spoiler',
+										e.target.checked,
+									)
+								}
+							/>
+							スポイラーとして表示
+						</label>
+						<p className="mt2 mb0 white-70 f7">
+							Webhookへ送信するときは、同じ名前のファイルをmultipart/form-dataの
+							files[n] として添付してください。
+						</p>
+					</div>
+				)}
+
+				{/* TextDisplay Component */}
 				{component.type === 'text_display' && (
 					<div className="mb2">
 						<label className="db fw6 mb1 white f6">文字列</label>

@@ -389,6 +389,9 @@ function renderMediaGallery(gallery) {
 }
 
 function renderFile(file) {
+	const filename =
+		file.file?.url?.replace(/^attachment:\/\//, '') || file.filename || 'file.txt';
+
 	return (
 		<div
 			style={{
@@ -407,7 +410,7 @@ function renderFile(file) {
 			</svg>
 			<div>
 				<div style={{ color: '#00aff4', fontSize: '14px', fontWeight: 500 }}>
-					{file.filename || 'file.txt'}
+					{filename}
 				</div>
 			</div>
 		</div>
