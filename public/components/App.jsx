@@ -115,10 +115,18 @@ export default function App() {
 	return (
 		<div className="min-vh-100" style={{ backgroundColor: '#202225' }}>
 			<div
-				className="bg-dark-gray white pa3"
+				className="bg-dark-gray white pa3 flex items-center justify-between app-header"
 				style={{ backgroundColor: '#2f3136' }}
 			>
 				<h1 className="ma0 f3 fw6">Discord Embed Builder</h1>
+				<a
+					className="bug-report-link"
+					href="https://github.com/Hoshimikan6490/discord-embed-builder/issues"
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					サイトの不具合を報告
+				</a>
 			</div>
 
 			{/* Tabs */}
@@ -330,6 +338,9 @@ export default function App() {
 					</>
 				)}
 			</div>
+			<footer className="app-footer" aria-label="サイト情報">
+				© Hoshimikan6490
+			</footer>
 		</div>
 	);
 }
