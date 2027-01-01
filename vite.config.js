@@ -1,12 +1,13 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
 
-// https://vitejs.dev/config/
 export default defineConfig({
+	base: './',
+	root: fileURLToPath(new URL('./public/', import.meta.url)),
 	plugins: [react()],
-	root: 'public',
 	build: {
-		outDir: '../dist',
+		outDir: fileURLToPath(new URL('./dist/', import.meta.url)),
 		emptyOutDir: true,
 	},
 });
